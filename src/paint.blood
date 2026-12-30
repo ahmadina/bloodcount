@@ -1,0 +1,123 @@
+/// Turns laid-out lines into bytes: escape codes for a terminal, or an SVG picture.
+namespace bloodcount
+
+@derive(Copy, Eq)
+pub enum Palette { Plain, Basic, Full }
+
+priv const CELL_WIDTH: u64 = 9
+priv const LINE_HEIGHT: u64 = 20
+priv const MARGIN: u64 = 24
+/// A badge is in a smaller font than a report.
+priv const BADGE_CELL: u64 = 7
+priv const BADGE_LABEL: str = "blood type"
+
+pub fn ansi(lines: Vec<Line>, palette: Palette) -> str {
+    let out = "\n"
+    for line in lines {
+        for span in line.spans {
+            let code = match palette {
+                .Plain => "",
+                .Basic => basic_code(span.ink),
+                .Full => full_code(span.ink),
+            }
+            if code.len() == 0 {
+                out.push(span.text)
+            } else {
+                out.push("\u{1b}[${code}m${span.text}\u{1b}[0m")
+            }
+        }
+        out.push("\n")
+    }
+    out.push("\n")
+    out
+}
+
+/// For terminals with 16 colors, such as Terminal on older versions of macOS.
+priv fn basic_code(ink: Ink) -> str {
+    match ink {
+        .Text => "",
+        .Strong => "1",
+        .Muted | .Faint => "90",
+        .Red => "91",
+        .Amber => "33",
+        .Green => "32",
+        .Blue => "36",
+    }
+}
+
+/// The colors that `blood` itself prints in.
+priv fn full_code(ink: Ink) -> str {
+    match ink {
+        .Text => "",
+        .Strong => "1",
+        .Muted => "38;2;153;148;140",
+        .Faint => "38;2;91;87;81",
+        .Red => "38;2;255;40;68",
+        .Amber => "38;2;227;171;85",
+        .Green => "38;2;169;184;148",
+        .Blue => "38;2;147;174;196",
+    }
+}
+
+priv fn hex(ink: Ink) -> str {
+    match ink {
+        .Text => "#edece7",
+        .Strong => "#ffffff",
+        .Muted => "#99948c",
+        .Faint => "#5b5751",
+        .Red => "#ff2844",
+        .Amber => "#e3ab55",
+        .Green => "#a9b894",
+        .Blue => "#93aec4",
+    }
+}
+
+/// A picture of the report on a dark background. Every span is stretched to its columns, so that
+/// the layout survives whichever monospace font the reader has.
+pub fn svg(lines: Vec<Line>) -> str {
+    let width = WIDTH * CELL_WIDTH + MARGIN * 2
+    let height = lines.len() * LINE_HEIGHT + MARGIN * 2
+    let out = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 $width $height\" width=\"$width\" height=\"$height\" font-family=\"ui-monospace, SFMono-Regular, Menlo, Consolas, monospace\" font-size=\"15\">\n"
+    out.push("<rect width=\"$width\" height=\"$height\" rx=\"10\" fill=\"#141110\"/>\n")
+    let y = MARGIN + 15
+    for line in lines {
+        let column: u64 = 0
+        for span in line.spans {
+            let cells = std.text.str_width(span.text)
+            if span.text.trim().len() > 0 {
+                let x = MARGIN + column * CELL_WIDTH
+                let weight = if span.ink == Ink.Strong { " font-weight=\"700\"" } else { "" }
+                out.push("<text x=\"$x\" y=\"$y\" textLength=\"${cells * CELL_WIDTH}\" lengthAdjust=\"spacingAndGlyphs\" fill=\"${hex(span.ink)}\"$weight xml:space=\"preserve\">${escape(span.text)}</text>\n")
+            }
+            column += cells
+        }
+        y += LINE_HEIGHT
+    }
+    out.push("</svg>\n")
+    out
+}
+
+/// The blood type as a badge for a README, in the color of the worst reading.
+pub fn badge(report: Report) -> str {
+    let label = std.text.str_width(BADGE_LABEL) * BADGE_CELL
+    let value = std.text.str_width(report.blood_type) * BADGE_CELL
+    // A drop of blood, the label, and then the type on its own background.
+    let split = label + 30
+    let width = split + value + 16
+    let blood_type = escape(report.blood_type)
+    let color = hex(worst_ink(report))
+    let out = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 $width 20\" width=\"$width\" height=\"20\" role=\"img\" aria-label=\"$BADGE_LABEL: $blood_type\" font-family=\"ui-monospace, SFMono-Regular, Menlo, Consolas, monospace\" font-size=\"11\">\n"
+    out.push("<title>$BADGE_LABEL: $blood_type</title>\n")
+    out.push("<clipPath id=\"r\"><rect width=\"$width\" height=\"20\" rx=\"4\"/></clipPath>\n")
+    out.push("<g clip-path=\"url(#r)\"><rect width=\"$split\" height=\"20\" fill=\"#2b2624\"/><rect x=\"$split\" width=\"${width - split}\" height=\"20\" fill=\"$color\"/></g>\n")
+    out.push("<path d=\"M12 4c2.4 3.2 4 5.2 4 7.3a4 4 0 0 1-8 0C8 9.2 9.6 7.2 12 4z\" fill=\"${hex(.Red)}\"/>\n")
+    out.push("<text x=\"22\" y=\"14\" textLength=\"$label\" lengthAdjust=\"spacingAndGlyphs\" fill=\"${hex(.Text)}\">$BADGE_LABEL</text>\n")
+    out.push("<text x=\"${split + 8}\" y=\"14\" textLength=\"$value\" lengthAdjust=\"spacingAndGlyphs\" fill=\"#141110\" font-weight=\"700\">$blood_type</text>\n")
+    out.push("</svg>\n")
+    out
+}
+
+/// Text as XML spells it.
+pub fn escape(text: str) -> str {
+    text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+}

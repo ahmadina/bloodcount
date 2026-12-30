@@ -1,0 +1,162 @@
+/// What the Count says. Each list holds five ways to put the same thing.
+namespace bloodcount
+
+pub const FLATLINE: [str; 5] = [
+    "commit something, anything",
+    "fix one typo in the README and call it a comeback",
+    "bump one dependency and see if anything twitches",
+    "one small commit, then hold a mirror to its mouth",
+    "push today, or archive it with honors",
+]
+pub const WEAK_PULSE: [str; 5] = [
+    "a short daily commit would help",
+    "smaller commits, more often",
+    "a light refactor before breakfast",
+    "merge one small thing every Monday",
+    "finish the oldest branch before starting another",
+]
+
+pub const SEVERE_ANEMIA: [str; 5] = [
+    "one test a day, with food",
+    "start with a test for the last bug you fixed",
+    "test the function everyone is afraid to touch",
+    "write one test that fails, then make it pass",
+    "works on my machine is a symptom, write a test",
+]
+pub const ANEMIA: [str; 5] = [
+    "more tests, fewer promises",
+    "one new test with every bug fix, until the color returns",
+    "find the file that breaks most, and test that",
+    "test the edge cases, that is where they bite",
+    "next feature, write the test first",
+]
+
+pub const BLOCKED_ARTERIES: [str; 5] = [
+    "schedule surgery on the package manifest",
+    "remove one package a day until the disk can breathe",
+    "find the packages nobody imports, and let them go",
+    "replace the smallest package with the three lines inside it",
+    "delete the folder, then reinstall only what you miss",
+]
+pub const CLOGGED_ARTERIES: [str; 5] = [
+    "you do not need another date library",
+    "for each package you add, uninstall one",
+    "look for two packages that do the same job",
+    "cut back on packages that wrap other packages",
+    "read the lockfile before bed, and remove what scares you",
+]
+
+pub const NOCTURNAL: [str; 5] = [
+    "the code is fine, the author needs sleep",
+    "move the deadline, not the bedtime",
+    "leave the night to the Count, commit after sunrise",
+    "write the idea down, go to bed, commit it in daylight",
+    "no pushing after midnight, the bug will still be there",
+]
+pub const NIGHT_SHIFT: [str; 5] = [
+    "close the laptop",
+    "one midnight fix less each week",
+    "save the risky commits for daylight",
+    "that idea will still be good at nine",
+    "set an alarm for bedtime, not only for standup",
+]
+
+pub const SUGAR_SHOCK: [str; 5] = [
+    "they are not going to do themselves",
+    "pick ten, do five, delete five",
+    "open issues for them, or admit they are decoration",
+    "no new TODO until two old ones are gone",
+    "start with the oldest, it has waited long enough",
+]
+pub const SUGAR_RUSH: [str; 5] = [
+    "cut down",
+    "do one TODO before lunch",
+    "swap one FIXME for a fix",
+    "delete the ones nobody understands any more",
+    "a TODO is a wish, so grant one",
+]
+
+pub const REFUSES: [str; 5] = [
+    "the Count will not be drinking this",
+    "the Count would rather have the garlic",
+    "the Count has closed the coffin lid",
+    "the Count has lost all appetite",
+    "the Count is asking for the bill",
+]
+pub const SIPS: [str; 5] = [
+    "the Count has had worse",
+    "the Count will take a small glass",
+    "the Count detects a hint of deadline",
+    "the Count will sip, not gulp",
+    "drinkable. the Count has notes",
+]
+pub const SAVORS: [str; 5] = [
+    "delicious. the Count will be back",
+    "a fine vintage. the Count wants seconds",
+    "the Count has cancelled all other dinners",
+    "the Count is saving this for a full moon",
+    "the Count tips a cape to the chef",
+]
+
+pub const COMPATIBLE: [str; 5] = [
+    "go ahead, take the good parts",
+    "share a library before somebody copies and pastes",
+    "start with one small function and watch for a fever",
+    "move one folder across, and keep its history",
+    "merge the utils folders, they are the same anyway",
+]
+pub const FOREIGN_TISSUE: [str; 5] = [
+    "talk over HTTP, like civilized strangers",
+    "put an API between them and wash your hands",
+    "share a JSON file and nothing else",
+    "rewrite it, or leave it where it is",
+    "no translating on a Friday afternoon",
+]
+pub const RH_CONFLICT: [str; 5] = [
+    "give the recipient its first test, then try again",
+    "one test file over there settles this",
+    "teach the recipient to run a test before you send any",
+    "write a test on the other side first",
+    "the recipient needs one test of its own before this",
+]
+pub const BLOODLESS: [str; 5] = [
+    "write some code first",
+    "come back with a source file",
+    "check that this is the right folder",
+    "commit the code, the Count only sees what Git tracks",
+    "a README alone does not bleed",
+]
+
+pub const BOTH_WAYS: [str; 5] = [
+    "the Count will drink to that",
+    "the Count hears wedding bells",
+    "the Count suggests a monorepo",
+    "the Count declares them blood relatives",
+    "one glass, two straws. the Count approves",
+]
+pub const ONE_WAY: [str; 5] = [
+    "the Count has seen happier couples",
+    "the Count calls this a subscription",
+    "one gives, one takes. the Count relates",
+    "the Count knows a one-way street",
+    "the Count advises separate coffins",
+]
+pub const NEITHER_WAY: [str; 5] = [
+    "the Count recommends separate castles",
+    "the Count refuses to mix these",
+    "the Count suggests they stay friends",
+    "the Count is mopping the floor",
+    "the Count has put away the needle",
+]
+
+/// The line of `lines` that belongs to `patient`. It depends on nothing else, so a patient hears
+/// the same thing at every visit.
+pub fn pick(lines: [str; 5], patient: str) -> str {
+    // The first line goes in too, or a patient would get the same position from every list.
+    let seed = "${lines[0]}$patient"
+    let sum: u64 = 7
+    for i in 0..seed.len() {
+        sum = (sum * 31 + seed.byte(i).to_u64()) % 1_000_003
+    }
+    lines[sum % 5].clone()
+}

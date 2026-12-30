@@ -1,0 +1,355 @@
+/// Lays a report out the way `blood` lays out its own, as lines of colored text.
+namespace bloodcount
+
+/// Every line fits an 80-column terminal.
+pub const WIDTH: u64 = 78
+priv const METER: u64 = 24
+/// A crossmatch has a side for each patient, and the names of the readings between them.
+priv const SIDE: u64 = 32
+priv const SIDE_METER: u64 = 14
+/// The longest patient name a crossmatch shows whole.
+priv const NAME: u64 = 18
+priv const BLOCKS: [str; 8] = ["▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"]
+
+@derive(Copy, Eq)
+pub enum Ink { Text, Strong, Muted, Faint, Red, Amber, Green, Blue }
+
+pub struct Span { pub text: str, pub ink: Ink }
+
+pub struct Line { pub spans: Vec<Span> }
+
+pub fn Line.empty() -> Line {
+    Line { spans: [] }
+}
+
+pub fn Line.push(mut line: Line, text: str, ink: Ink) {
+    if text.len() > 0 {
+        line.spans.push(Span { text: text.clone(), ink })
+    }
+}
+
+/// Columns the line takes up.
+pub fn Line.width(line: Line) -> u64 {
+    let total: u64 = 0
+    for span in line.spans {
+        total += std.text.str_width(span.text)
+    }
+    total
+}
+
+/// Pads with spaces until the line is `column` wide.
+priv fn Line.pad_to(mut line: Line, column: u64) {
+    let at = line.width()
+    if at < column {
+        line.push(std.text.repeat(" ", column - at), .Text)
+    }
+}
+
+/// Puts `text` against the right edge, or after a space when there is no room.
+priv fn Line.push_right(mut line: Line, text: str, ink: Ink) {
+    let used = line.width() + std.text.str_width(text)
+    line.push(if used < WIDTH { std.text.repeat(" ", WIDTH - used) } else { " " }, .Text)
+    line.push(text, ink)
+}
+
+pub fn render(report: Report) -> Vec<Line> {
+    let lines: Vec<Line> = [header(report), pulse_strip(report), Line.empty()]
+    for reading in report.readings {
+        lines.push(meter_row(reading))
+    }
+    lines.push(Line.empty())
+    for finding in report.findings {
+        push_finding(mut lines, finding)
+    }
+    let rule = Line.empty()
+    rule.push(std.text.repeat("━", WIDTH), if report.findings.len() == 0 { .Faint } else { .Red })
+    lines.push(rule)
+    lines.push(verdict(report))
+    lines
+}
+
+/// Two reports back to back, then what each would do with the other's blood.
+pub fn render_crossmatch(both: Crossmatch) -> Vec<Line> {
+    let names = Line.empty()
+    names.push(clip(both.left.patient, NAME), .Strong)
+    names.push("  ${both.left.blood_type}", .Red)
+    let right = Line.empty()
+    right.push("${both.right.blood_type}  ", .Red)
+    right.push(clip(both.right.patient, NAME), .Strong)
+    names.pad_to(WIDTH - right.width())
+    for span in right.spans {
+        names.push(span.text, span.ink)
+    }
+
+    let ages = Line.empty()
+    ages.push(both.left.age, .Muted)
+    ages.push_right(both.right.age, .Muted)
+
+    let strips = Line.empty()
+    strips.push(sparkline(last(both.left.weeks, SIDE)), .Red)
+    strips.push(centered("$SIDE weeks"), .Faint)
+    strips.push(sparkline(last(both.right.weeks, SIDE)), .Red)
+
+    let lines: Vec<Line> = [names, ages, strips, Line.empty()]
+    for i in 0..both.left.readings.len() {
+        lines.push(versus_row(both.left.readings[i], both.right.readings[i]))
+    }
+    lines.push(Line.empty())
+
+    let accepted: u64 = 0
+    for each in both.transfusions {
+        if each.compatible {
+            accepted += 1
+        }
+        push_card(mut lines, Card {
+            label: if each.compatible { "compatible" } else { "rejected" },
+            ink: if each.compatible { .Green } else { .Red },
+            title: "${clip(each.donor, 30)} → ${clip(each.recipient, 30)}",
+            topic: "crossmatch",
+            code: each.code.clone(),
+            chart: each.reason.clone(),
+            remedy: each.remedy.clone(),
+        })
+    }
+
+    let rejected = both.transfusions.len() - accepted
+    let rule = Line.empty()
+    rule.push(std.text.repeat("━", WIDTH), if rejected == 0 { .Faint } else { .Red })
+    lines.push(rule)
+    let line = Line.empty()
+    if accepted > 0 {
+        line.push("$accepted compatible  ", .Green)
+    }
+    if rejected > 0 {
+        line.push("$rejected rejected", .Red)
+    }
+    let opinions = if rejected == 0 { BOTH_WAYS } else if accepted == 0 { NEITHER_WAY } else { ONE_WAY }
+    line.push_right(pick(opinions, "${both.left.patient} ${both.right.patient}"), .Muted)
+    lines.push(line)
+    lines
+}
+
+/// One reading of two patients. Both bars grow away from the name.
+priv fn versus_row(left: Reading, right: Reading) -> Line {
+    let line = Line.empty()
+    line.push(left.value, .Text)
+    line.pad_to(14)
+    line.push(left.mark, mark_ink(left.mark))
+    line.pad_to(SIDE - SIDE_METER)
+    let mirrored = meter(left, SIDE_METER, true)
+    line.push(mirrored.rest, .Faint)
+    line.push(mirrored.bar, mark_ink(left.mark))
+    line.push(centered(left.name), .Text)
+    let plain = meter(right, SIDE_METER, false)
+    line.push(plain.bar, mark_ink(right.mark))
+    line.push(plain.rest, .Faint)
+    line.push("  ", .Text)
+    line.push(right.mark, mark_ink(right.mark))
+    line.push_right(right.value, .Text)
+    line
+}
+
+/// `text` in the middle of the gap between the two sides.
+priv fn centered(text: str) -> str {
+    let gap = WIDTH - SIDE * 2
+    let used = std.text.str_width(text)
+    let before = if used < gap { (gap - used + 1) / 2 } else { 0 }
+    let after = if used + before < gap { gap - used - before } else { 0 }
+    "${std.text.repeat(" ", before)}$text${std.text.repeat(" ", after)}"
+}
+
+priv fn last(values: Vec<u64>, count: u64) -> Vec<u64> {
+    let skip = if values.len() > count { values.len() - count } else { 0 }
+    values.slice(skip, values.len())
+}
+
+/// `text`, cut to `columns` with an ellipsis when it is wider.
+pub fn clip(text: str, columns: u64) -> str {
+    if std.text.str_width(text) <= columns {
+        return text.clone()
+    }
+    let end: u64 = 0
+    while end < text.len() {
+        let next = std.text.next_grapheme(text, end)
+        if std.text.str_width_range(text, 0, next) >= columns {
+            break
+        }
+        end = next
+    }
+    "${text[0..end]}…"
+}
+
+priv fn header(report: Report) -> Line {
+    let line = Line.empty()
+    line.push(report.patient, .Strong)
+    line.push("  ${report.blood_type}", .Red)
+    line.push_right("${report.age} · ${plural(report.commits, "commit")}", .Muted)
+    line
+}
+
+priv fn pulse_strip(report: Report) -> Line {
+    let line = Line.empty()
+    line.push(sparkline(report.weeks), .Red)
+    line.push_right("last ${report.weeks.len()} weeks", .Faint)
+    line
+}
+
+/// The two parts of a bar: up to the value, and the rest of the scale.
+priv struct Meter { bar: str, rest: str }
+
+/// The middle of the scale is the edge of normal, for every test. A mirrored one starts at the
+/// right, so its rest comes first.
+priv fn meter(reading: Reading, cells: u64, mirrored: bool) -> Meter {
+    let filled = std.num.min(reading.amount * (cells / 2) / reading.limit, cells)
+    if filled == 0 && reading.amount > 0 {
+        filled = 1
+    }
+    let bar = ""
+    let rest = ""
+    for i in 0..cells {
+        let cell = if mirrored { cells - 1 - i } else { i }
+        let tick = cell == cells / 2
+        if cell < filled {
+            bar.push(if tick { "┿" } else { "━" })
+        } else {
+            rest.push(if tick { "┼" } else { "─" })
+        }
+    }
+    Meter { bar, rest }
+}
+
+priv fn meter_row(reading: Reading) -> Line {
+    let ink = mark_ink(reading.mark)
+    let drawn = meter(reading, METER, false)
+    let line = Line.empty()
+    line.push("  ${reading.name}", .Text)
+    line.pad_to(15)
+    line.push(drawn.bar, ink)
+    line.push(drawn.rest, .Faint)
+    line.pad_to(41)
+    line.push(reading.value, .Text)
+    line.pad_to(54)
+    line.push(reading.mark, ink)
+    line.pad_to(58)
+    line.push(reading.normal, .Muted)
+    line
+}
+
+priv fn mark_ink(mark: str) -> Ink {
+    if mark.len() == 0 { .Green } else if mark.len() == 1 { .Amber } else { .Red }
+}
+
+/// What the Count has to say, drawn like a diagnostic of the compiler.
+priv struct Card {
+    label: str
+    ink: Ink
+    title: str
+    topic: str
+    code: str
+    chart: str
+    remedy: str
+}
+
+priv fn push_finding(mut lines: Vec<Line>, finding: Finding) {
+    push_card(mut lines, Card {
+        label: if finding.critical { "critical" } else { "abnormal" },
+        ink: if finding.critical { .Red } else { .Amber },
+        title: finding.title.clone(),
+        topic: finding.reading.clone(),
+        code: finding.code.clone(),
+        chart: finding.chart.clone(),
+        remedy: finding.remedy.clone(),
+    })
+}
+
+priv fn push_card(mut lines: Vec<Line>, card: Card) {
+    let title = Line.empty()
+    title.push(card.label, card.ink)
+    title.push("  ${card.title}", .Strong)
+    lines.push(title)
+
+    let top = Line.empty()
+    let code = " ${card.code}"
+    top.push("   ╭╴", .Faint)
+    top.push(card.topic, .Muted)
+    top.push(" ╶", .Faint)
+    let used = top.width() + std.text.str_width(code)
+    top.push(std.text.repeat("─", if used < WIDTH { WIDTH - used } else { 0 }), .Faint)
+    top.push(code, card.ink)
+    lines.push(top)
+
+    if card.chart.len() > 0 {
+        let chart = Line.empty()
+        chart.push("   │  ", .Faint)
+        chart.push(card.chart, .Muted)
+        lines.push(chart)
+    }
+
+    let remedy = Line.empty()
+    remedy.push("   ╰╴", .Faint)
+    remedy.push("rx", .Blue)
+    remedy.push("  ${card.remedy}", .Text)
+    lines.push(remedy)
+    lines.push(Line.empty())
+}
+
+/// What `--strict` makes of the report, for whoever reads the log of a failed build.
+pub fn strict_line(report: Report) -> Line {
+    let failed = [finding.reading.clone() for finding in report.findings if finding.critical]
+    let line = Line.empty()
+    line.push("strict  ", .Muted)
+    if failed.len() == 0 {
+        line.push("passed", .Green)
+        line.push_right("exit 0", .Muted)
+    } else {
+        line.push("failed on ${std.text.join(failed, ", ")}", .Red)
+        line.push_right("exit 1", .Muted)
+    }
+    line
+}
+
+/// The color of the worst news in the report.
+pub fn worst_ink(report: Report) -> Ink {
+    if report.is_critical() { .Red } else if report.findings.len() > 0 { .Amber } else { .Green }
+}
+
+priv fn verdict(report: Report) -> Line {
+    let line = Line.empty()
+    let critical: u64 = 0
+    for finding in report.findings {
+        if finding.critical {
+            critical += 1
+        }
+    }
+    let abnormal = report.findings.len() - critical
+    if critical > 0 {
+        line.push("$critical critical  ", .Red)
+    }
+    if abnormal > 0 {
+        line.push("$abnormal abnormal  ", .Amber)
+    }
+    line.push("${report.readings.len() - report.findings.len()} normal", .Green)
+    let opinions = if critical > 0 {
+        REFUSES
+    } else if abnormal > 0 {
+        SIPS
+    } else {
+        SAVORS
+    }
+    line.push_right(pick(opinions, report.patient), .Muted)
+    line
+}
+
+/// One block for each value, as tall as its share of the largest. Zero is the lowest block.
+pub fn sparkline(values: Vec<u64>) -> str {
+    let most: u64 = 0
+    for value in values {
+        most = std.num.max(most, value)
+    }
+    let out = ""
+    for value in values {
+        let height = if value == 0 { 0 } else { (value * 7 + most - 1) / most }
+        out.push(BLOCKS[height])
+    }
+    out
+}

@@ -1,0 +1,22 @@
+name: Bug report
+description: The lab got it wrong
+labels: [bug]
+body:
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Output of `bloodcount --json`
+      description: It contains the folder name of your repository. Change it if that is private.
+      render: json
+  - type: input
+    id: versions
+    attributes:
+      label: Output of `bloodcount --version`, and your operating system
+    validations:
+      required: true

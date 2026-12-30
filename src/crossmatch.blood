@@ -1,0 +1,109 @@
+/// Would one codebase survive a transfusion from another?
+namespace bloodcount
+
+/// Languages that live in each other's projects anyway.
+priv const FAMILIES: [str; 3] = ["JavaScript TypeScript Vue Svelte", "Java Kotlin Scala", "C C++"]
+
+/// What makes one patient's code acceptable to another.
+pub struct BloodType { pub language: str, pub tested: bool }
+
+/// Code going from one patient to another, and whether it is accepted.
+@derive(std.Json)
+pub struct Transfusion {
+    pub donor: str
+    pub recipient: str
+    pub compatible: bool
+    pub code: str
+    pub reason: str
+    pub remedy: str
+}
+
+/// Two reports, and a transfusion each way.
+@derive(std.Json)
+pub struct Crossmatch {
+    pub left: Report
+    pub right: Report
+    pub transfusions: Vec<Transfusion>
+}
+
+pub fn crossmatch(left: Sample, right: Sample) -> Crossmatch {
+    Crossmatch {
+        left: diagnose(left),
+        right: diagnose(right),
+        transfusions: [transfuse(left, right), transfuse(right, left)],
+    }
+}
+
+pub fn Census.blood_type(census: Census) -> BloodType {
+    BloodType { language: census.main_language(), tested: census.tests > 0 }
+}
+
+/// `Rust+`. The Rh factor says whether the antigen is there. Ours is a test suite.
+pub fn BloodType.label(blood: BloodType) -> str {
+    "${blood.language}${if blood.tested { "+" } else { "-" }}"
+}
+
+priv fn transfuse(donor: Sample, recipient: Sample) -> Transfusion {
+    let from = donor.census.blood_type()
+    let to = recipient.census.blood_type()
+    let code = verdict_code(from, to)
+    let pair = "${donor.patient} ${recipient.patient}"
+    let reason = match code {
+        "no_blood" => "there is no source code",
+        "foreign_tissue" => "the languages are no relation",
+        "rh_conflict" => "the recipient has never seen a test",
+        "universal_donor" => "everything links to C",
+        "same_type" => "the same language",
+        _ => "related languages, close enough",
+    }
+    let remedy = match code {
+        "no_blood" => pick(BLOODLESS, pair),
+        "foreign_tissue" => pick(FOREIGN_TISSUE, pair),
+        "rh_conflict" => pick(RH_CONFLICT, pair),
+        _ => pick(COMPATIBLE, pair),
+    }
+    Transfusion {
+        donor: donor.patient.clone(),
+        recipient: recipient.patient.clone(),
+        compatible: is_compatible(code),
+        code,
+        reason: "${from.label()} into ${to.label()}: $reason",
+        remedy,
+    }
+}
+
+priv fn is_compatible(code: str) -> bool {
+    code == "same_type" || code == "universal_donor" || code == "related_type"
+}
+
+/// Language first, then tests. As with real blood, a negative donor can give to a positive
+/// recipient of the same type, but not the other way around.
+pub fn verdict_code(donor: BloodType, recipient: BloodType) -> str {
+    if donor.language == "unknown" || recipient.language == "unknown" {
+        return "no_blood"
+    }
+    let same = donor.language == recipient.language
+    if !same && donor.language != "C" && !is_related(donor.language, recipient.language) {
+        return "foreign_tissue"
+    }
+    if donor.tested && !recipient.tested {
+        return "rh_conflict"
+    }
+    if same {
+        "same_type"
+    } else if donor.language == "C" {
+        "universal_donor"
+    } else {
+        "related_type"
+    }
+}
+
+priv fn is_related(one: str, other: str) -> bool {
+    for family in FAMILIES {
+        let members = family.split(" ")
+        if members.contains(one) && members.contains(other) {
+            return true
+        }
+    }
+    false
+}

@@ -1,0 +1,268 @@
+/// The tests themselves: turns counts into readings, and readings into findings.
+namespace bloodcount
+
+priv const DAY: i64 = 86_400
+priv const WEEK: i64 = 604_800
+priv const MIB: u64 = 1_048_576
+/// How far back the pulse looks.
+priv const PULSE_WEEKS: u64 = 12
+/// How far back the chart and the cortisol look.
+priv const YEAR_WEEKS: u64 = 52
+/// Commits before this hour are night work.
+priv const MORNING: u64 = 5
+
+/// Everything the lab needs. No test reads anything else.
+pub struct Sample {
+    pub patient: str
+    /// Unix seconds.
+    pub now: i64
+    pub commits: Vec<Commit>
+    pub census: Census
+    pub dependency_bytes: u64
+}
+
+@derive(Copy, Eq)
+pub enum Flag { Normal, Abnormal, Critical }
+
+/// Which side of `limit` is healthy.
+@derive(Copy, Eq)
+pub enum Healthy { Below, Above }
+
+/// One line of the panel.
+@derive(std.Json)
+pub struct Reading {
+    pub name: str
+    pub value: str
+    pub normal: str
+    /// `value` and the edge of normal as whole numbers of the same unit, to draw them to scale.
+    pub amount: u64
+    pub limit: u64
+    /// As labs print it: `H` is high and `L` is low, twice when critical, and empty when normal.
+    pub mark: str
+}
+
+/// Something the Count has to say about a reading.
+@derive(std.Json)
+pub struct Finding {
+    pub critical: bool
+    /// The name of the reading it is about.
+    pub reading: str
+    pub code: str
+    pub title: str
+    /// A small chart of the evidence, or empty.
+    pub chart: str
+    pub remedy: str
+}
+
+@derive(std.Json)
+pub struct Report {
+    pub patient: str
+    pub age: str
+    pub blood_type: str
+    pub commits: u64
+    /// Commits in each of the last 52 weeks, oldest first.
+    pub weeks: Vec<u64>
+    pub readings: Vec<Reading>
+    pub findings: Vec<Finding>
+}
+
+/// Whether any reading is critical.
+pub fn Report.is_critical(report: Report) -> bool {
+    for finding in report.findings {
+        if finding.critical {
+            return true
+        }
+    }
+    false
+}
+
+pub fn diagnose(sample: Sample) -> Report {
+    let census = sample.census
+    let total = sample.commits.len()
+    let mib = sample.dependency_bytes / MIB
+    let tested = percent(census.tests, census.sources)
+    let sugar = if census.lines == 0 { 0 } else { census.markers * 10_000 / census.lines }
+    let recent = recent_commits(sample.commits, sample.now)
+    let pulse = recent * 10 / PULSE_WEEKS
+    let year = since(sample.commits, sample.now, YEAR_WEEKS)
+    let nights = night_commits(year)
+    let night = percent(nights, year.len())
+
+    let heart = below(pulse, 10, 1)
+    let iron = below(tested, 20, 5)
+    let cholesterol = above(mib, 500, 1000)
+    let cortisol = above(night, 10, 25)
+    let glucose = above(sugar, 20, 50)
+
+    let findings: Vec<Finding> = []
+    if heart != Flag.Normal {
+        let grave = heart == Flag.Critical
+        findings.push(Finding {
+            critical: grave,
+            reading: "pulse",
+            code: if grave { "flatline" } else { "weak_pulse" },
+            title: "${plural(recent, "commit")} in the last $PULSE_WEEKS weeks",
+            chart: "${sparkline(weekly(sample.commits, sample.now, PULSE_WEEKS))}  one bar a week",
+            remedy: pick(if grave { FLATLINE } else { WEAK_PULSE }, sample.patient),
+        })
+    }
+    if iron != Flag.Normal {
+        let grave = iron == Flag.Critical
+        findings.push(Finding {
+            critical: grave,
+            reading: "iron",
+            code: "anemia",
+            title: "${census.tests} of ${plural(census.sources, "source file")} ${if census.tests == 1 || census.sources == 1 { "is a test" } else { "are tests" }}",
+            chart: "",
+            remedy: pick(if grave { SEVERE_ANEMIA } else { ANEMIA }, sample.patient),
+        })
+    }
+    if cholesterol != Flag.Normal {
+        let grave = cholesterol == Flag.Critical
+        findings.push(Finding {
+            critical: grave,
+            reading: "cholesterol",
+            code: "clogged_arteries",
+            title: "$mib MiB of other people's code",
+            chart: "",
+            remedy: pick(if grave { BLOCKED_ARTERIES } else { CLOGGED_ARTERIES }, sample.patient),
+        })
+    }
+    if cortisol != Flag.Normal {
+        let grave = cortisol == Flag.Critical
+        findings.push(Finding {
+            critical: grave,
+            reading: "cortisol",
+            code: "night_shift",
+            title: "$nights of ${plural(year.len(), "commit")} this past year made between midnight and 5 am",
+            chart: "${sparkline(hourly(year))}  midnight to midnight",
+            remedy: pick(if grave { NOCTURNAL } else { NIGHT_SHIFT }, sample.patient),
+        })
+    }
+    if glucose != Flag.Normal {
+        let grave = glucose == Flag.Critical
+        findings.push(Finding {
+            critical: grave,
+            reading: "glucose",
+            code: "sugar_rush",
+            title: "${plural(census.markers, "TODO")} in ${plural(census.lines, "line")}",
+            chart: "",
+            remedy: pick(if grave { SUGAR_SHOCK } else { SUGAR_RUSH }, sample.patient),
+        })
+    }
+
+    Report {
+        patient: sample.patient.clone(),
+        age: age(oldest(sample.commits), sample.now),
+        blood_type: census.blood_type().label(),
+        commits: total,
+        weeks: weekly(sample.commits, sample.now, YEAR_WEEKS),
+        readings: [
+            Reading { name: "pulse", value: "${tenths(pulse)} /week", normal: "≥ 1.0", amount: pulse, limit: 10, mark: mark(heart, .Above) },
+            Reading { name: "iron", value: "$tested%", normal: "≥ 20%", amount: tested, limit: 20, mark: mark(iron, .Above) },
+            Reading { name: "cholesterol", value: "$mib MiB", normal: "< 500 MiB", amount: mib, limit: 500, mark: mark(cholesterol, .Below) },
+            Reading { name: "cortisol", value: "$night%", normal: "< 10%", amount: night, limit: 10, mark: mark(cortisol, .Below) },
+            Reading { name: "glucose", value: "${tenths(sugar)} /kloc", normal: "< 2.0", amount: sugar, limit: 20, mark: mark(glucose, .Below) },
+        ],
+        findings,
+    }
+}
+
+/// For a test where more is worse.
+pub fn above(value: u64, abnormal: u64, critical: u64) -> Flag {
+    if value >= critical { .Critical } else if value >= abnormal { .Abnormal } else { .Normal }
+}
+
+/// For a test where less is worse.
+pub fn below(value: u64, abnormal: u64, critical: u64) -> Flag {
+    if value < critical { .Critical } else if value < abnormal { .Abnormal } else { .Normal }
+}
+
+pub fn mark(flag: Flag, healthy: Healthy) -> str {
+    let letter = if healthy == Healthy.Below { "H" } else { "L" }
+    match flag {
+        .Normal => "",
+        .Abnormal => letter.clone(),
+        .Critical => "$letter$letter",
+    }
+}
+
+pub fn percent(part: u64, whole: u64) -> u64 {
+    if whole == 0 { 0 } else { part * 100 / whole }
+}
+
+/// `1.5`, for 15 tenths.
+pub fn tenths(value: u64) -> str {
+    "${value / 10}.${value % 10}"
+}
+
+/// Commits in each of the last `count` weeks, oldest first. One from the future counts as new.
+pub fn weekly(commits: Vec<Commit>, now: i64, count: u64) -> Vec<u64> {
+    let weeks: Vec<u64> = Vec.filled(count, 0)
+    for commit in commits {
+        let back: u64 = if commit.at > now { 0 } else { ((now - commit.at) / WEEK).to_u64() }
+        if back < count {
+            weeks[count - 1 - back] += 1
+        }
+    }
+    weeks
+}
+
+/// The commits of the last `count` weeks. One from the future counts as new.
+pub fn since(commits: Vec<Commit>, now: i64, count: u64) -> Vec<Commit> {
+    let start = now - count.to_i64() * WEEK
+    [commit for commit in commits if commit.at > start]
+}
+
+/// Commits in each hour of the day.
+pub fn hourly(commits: Vec<Commit>) -> Vec<u64> {
+    let hours: Vec<u64> = Vec.filled(24, 0)
+    for commit in commits {
+        if commit.hour < 24 {
+            hours[commit.hour] += 1
+        }
+    }
+    hours
+}
+
+pub fn recent_commits(commits: Vec<Commit>, now: i64) -> u64 {
+    let count: u64 = 0
+    for week in weekly(commits, now, PULSE_WEEKS) {
+        count += week
+    }
+    count
+}
+
+pub fn night_commits(commits: Vec<Commit>) -> u64 {
+    let count: u64 = 0
+    for commit in commits {
+        if commit.hour < MORNING {
+            count += 1
+        }
+    }
+    count
+}
+
+/// When the first commit was made. History order is not date order after a rebase.
+priv fn oldest(commits: Vec<Commit>) -> i64 {
+    let first = std.i64.MAX
+    for commit in commits {
+        first = std.num.min(first, commit.at)
+    }
+    first
+}
+
+/// `3 years, 2 months`. A clock that runs behind the first commit makes a newborn.
+pub fn age(born: i64, now: i64) -> str {
+    let days: u64 = if now > born { ((now - born) / DAY).to_u64() } else { 0 }
+    let years = days / 365
+    let months = days % 365 / 30
+    if years > 0 {
+        return "${plural(years, "year")}, ${plural(months, "month")}"
+    }
+    if months > 0 { plural(months, "month") } else { plural(days, "day") }
+}
+
+pub fn plural(count: u64, noun: str) -> str {
+    if count == 1 { "1 $noun" } else { "$count ${noun}s" }
+}

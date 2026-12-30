@@ -1,0 +1,51 @@
+namespace bloodcount
+
+test "an extension names its language" {
+    assert language_of("app/Models/User.php") == .Some("PHP")
+    assert language_of("web/App.TSX") == .Some("TypeScript")
+    assert language_of("README.md") == .None
+    assert language_of("Makefile") == .None
+}
+
+test "test files are found by name or folder" {
+    assert is_test("tests/Feature/LoginTest.php")
+    assert is_test("src/cart.test.ts")
+    assert is_test("pkg/cart_test.go")
+    assert is_test("test.js")
+    assert !is_test("src/contest.ts")
+    assert !is_test("src/latest.go")
+}
+
+test "dependency folders count at any depth, and lookalikes do not" {
+    assert is_dependency("vendor/laravel/framework/src/x.php")
+    assert is_dependency("web/node_modules/react/index.js")
+    assert !is_dependency("src/vendors/list.php")
+}
+
+test "the census reads sources and leaves out dependencies" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/r/src")?
+        std.sys.Fs.make_dir_all("/r/tests")?
+        std.sys.Fs.make_dir_all("/r/vendor")?
+        std.sys.write_text("/r/src/a.php", "<?php\n// TODO: later\n")?
+        std.sys.write_text("/r/tests/a.php", "<?php\n")?
+        std.sys.write_text("/r/vendor/b.php", "<?php // TODO\n")?
+        let census = count_files("/r", ["src/a.php", "tests/a.php", "vendor/b.php", "gone.php"])
+        assert census.sources == 2
+        assert census.tests == 1
+        assert census.markers == 1
+        assert census.main_language() == "PHP"
+    }
+}
+
+test "dependencies weigh what their files weigh, one project folder down too" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/r/node_modules/x")?
+        std.sys.Fs.make_dir_all("/r/web/node_modules")?
+        std.sys.write_text("/r/node_modules/x/a.js", "12345")?
+        std.sys.write_text("/r/web/node_modules/b.js", "123")?
+        std.sys.write_text("/r/main.js", "not a dependency")?
+        assert weigh_dependencies("/r") == 8
+        assert weigh("/r/missing") == 0
+    }
+}

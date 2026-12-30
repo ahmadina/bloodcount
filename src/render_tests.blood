@@ -1,0 +1,90 @@
+namespace bloodcount
+
+priv fn sick() -> Report {
+    Report {
+        patient: "shop & co",
+        age: "2 days",
+        blood_type: "PHP-",
+        commits: 1,
+        weeks: Vec.filled(52, 0),
+        readings: [
+            Reading { name: "iron", value: "3%", normal: "≥ 20%", amount: 3, limit: 20, mark: "LL" },
+            Reading { name: "glucose", value: "0.0 /kloc", normal: "< 2.0", amount: 0, limit: 20, mark: "" },
+        ],
+        findings: [Finding { critical: true, reading: "iron", code: "anemia", title: "1 of 30 source files is a test", chart: "", remedy: "rest" }],
+    }
+}
+
+test "no line is wider than the page" {
+    for line in render(sick()) {
+        assert line.width() <= WIDTH
+    }
+}
+
+test "a finding is drawn like a diagnostic of the compiler" {
+    let text = ansi(render(sick()), .Plain)
+    assert text.contains("critical  1 of 30 source files is a test\n   ╭╴iron ╶──")
+    assert text.contains("── anemia\n   ╰╴rx  rest\n")
+    assert text.contains("1 critical  1 normal")
+}
+
+test "a meter has its tick at the edge of normal" {
+    let text = ansi(render(sick()), .Plain)
+    assert text.contains("━───────────┼───────────  3%")
+    assert text.contains("  glucose      ────────────┼───────────  0.0 /kloc")
+}
+
+test "plain text has no escape codes, and color ends where it began" {
+    assert !ansi(render(sick()), .Plain).contains("\u{1b}")
+    let text = ansi(render(sick()), .Full)
+    assert text.contains("\u{1b}[38;2;255;40;68mcritical\u{1b}[0m")
+}
+
+test "a sparkline scales to its largest value" {
+    assert sparkline([0, 1, 7]) == "▁▂█"
+    assert sparkline([0, 0]) == "▁▁"
+    assert sparkline([]) == ""
+}
+
+test "strict says what failed" {
+    let bad = ansi([strict_line(sick())], .Plain)
+    assert bad.contains("strict  failed on iron") && bad.contains("exit 1")
+    let good = sick()
+    good.findings.clear()
+    assert !good.is_critical()
+    assert ansi([strict_line(good)], .Plain).contains("strict  passed")
+}
+
+test "strict lets an abnormal reading pass" {
+    let report = sick()
+    report.findings[0].critical = false
+    assert !report.is_critical()
+    assert worst_ink(report) == Ink.Amber
+}
+
+test "a badge has the color of the worst reading" {
+    let report = sick()
+    assert badge(report).contains("aria-label=\"blood type: PHP-\"")
+    assert badge(report).contains("height=\"20\" fill=\"#ff2844\"/></g>")
+    report.findings.clear()
+    assert badge(report).contains("height=\"20\" fill=\"#a9b894\"/></g>")
+}
+
+test "a long name is cut between characters" {
+    assert clip("left-pad", 8) == "left-pad"
+    assert clip("left-pads", 8) == "left-pa…"
+    assert clip("سلام دنیا", 5) == "سلام…"
+    assert clip("👩‍💻👩‍💻👩‍💻", 5) == "👩‍💻👩‍💻…"
+}
+
+test "a picture escapes what the folder is called" {
+    let picture = svg(render(sick()))
+    assert picture.starts_with("<svg ")
+    assert picture.contains("shop &amp; co")
+    assert !picture.contains("shop & co")
+}
+
+test "a folder name cannot send escape codes to the terminal" {
+    assert sanitize("a\u{1b}[2Jb") == "a?[2Jb"
+    assert sanitize("سلام") == "سلام"
+}

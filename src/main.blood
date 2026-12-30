@@ -1,0 +1,134 @@
+/// The command line.
+namespace bloodcount
+
+pub const VERSION: str = "0.1.0"
+
+/// Why a repository could not be examined.
+pub struct Failed { pub why: str }
+
+/// Take a blood sample from a Git repository. The Count will see you now.
+@derive(cli.Command)
+pub struct Options {
+    @cli.Command(positional: true, value_name: "PATH", help: "The repository to examine (default: .)")
+    pub paths: Vec<str>
+    @cli.Command(help: "Print the report as JSON")
+    pub json: bool
+    @cli.Command(help: "Print the report as an SVG picture")
+    pub svg: bool
+    @cli.Command(help: "Print the blood type as an SVG badge")
+    pub badge: bool
+    @cli.Command(help: "Exit with 1 when a reading is critical")
+    pub strict: bool
+    @cli.Command(long: "match", help: "Examine two repositories and see whether they could share blood")
+    pub pair: bool
+}
+
+pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+    cli.run_as<Options>("bloodcount", VERSION) { options => run(options) }
+}
+
+/// What to print, and the exit status that goes with it.
+priv struct Outcome { text: str, status: u8 }
+
+/// Examines the repository and returns the exit status: 0, 1 when `--strict` finds something
+/// critical, or 2 when there is nothing to report.
+priv fn run(options: Options) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+    if options.pair && options.paths.len() != 2 {
+        return refuse("--match takes two patients")
+    }
+    if !options.pair && options.paths.len() > 1 {
+        return refuse("one patient at a time, or two with --match")
+    }
+    if options.pair && (options.badge || options.strict) {
+        return refuse("--badge and --strict take one patient, not a --match")
+    }
+    if (options.json && options.svg) || (options.badge && (options.json || options.svg)) {
+        return refuse("choose one of --json, --svg and --badge")
+    }
+    let outcome = report_on(options) catch {
+        Failed { why } => {
+            return refuse(why)
+        }
+    }
+    // A closed pipe, as in `bloodcount | head`, is the reader's choice and not a failure.
+    std.sys.Stdio.write_out(outcome.text) ?? ()
+    outcome.status
+}
+
+/// The report the options ask for, in the format they ask for.
+priv fn report_on(options: Options) -> Outcome needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Failed } {
+    if options.pair {
+        let left = repository(options.paths[0])?
+        let right = repository(options.paths[1])?
+        if left == right {
+            fail Failed { why: "that is the same patient twice" }
+        }
+        let both = crossmatch(draw(left)?, draw(right)?)
+        let text = if options.json { "${std.json.encode(both)}\n" } else { picture(render_crossmatch(both), options.svg) }
+        return Outcome { text, status: 0 }
+    }
+    let path: str = if options.paths.len() == 0 { "." } else { options.paths[0].clone() }
+    let root = repository(path)?
+    // Without its history every patient looks dead, and a build would fail for nothing.
+    if options.strict && is_shallow(root)? {
+        fail Failed { why: "--strict needs the whole history, and this clone is shallow (try `git fetch --unshallow`)" }
+    }
+    let report = diagnose(draw(root)?)
+    let text = if options.json {
+        "${std.json.encode(report)}\n"
+    } else if options.badge {
+        badge(report)
+    } else {
+        let lines = render(report)
+        if options.strict {
+            lines.push(strict_line(report))
+        }
+        picture(lines, options.svg)
+    }
+    Outcome { text, status: if options.strict && report.is_critical() { 1 } else { 0 } }
+}
+
+priv fn picture(lines: Vec<Line>, as_svg: bool) -> str needs { std.sys.Env, std.sys.Stdio } {
+    if as_svg { svg(lines) } else { ansi(lines, palette()) }
+}
+
+priv fn refuse(why: str) -> u8 needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln("bloodcount: $why")
+    2
+}
+
+/// Color is for terminals. `NO_COLOR` turns it off, and `FORCE_COLOR` turns it on.
+priv fn palette() -> Palette needs { std.sys.Env, std.sys.Stdio } {
+    let refused = std.sys.Env.var("NO_COLOR") ?? ""
+    let forced = std.sys.Env.var("FORCE_COLOR") ?? ""
+    let wanted = std.sys.Stdio.is_tty(1) || (forced.len() > 0 && forced != "0")
+    if refused.len() > 0 || !wanted {
+        return .Plain
+    }
+    let depth = std.sys.Env.var("COLORTERM") ?? ""
+    if depth == "truecolor" || depth == "24bit" { .Full } else { .Basic }
+}
+
+/// Takes everything the tests need from the repository at `root`.
+priv fn draw(root: str) -> Sample needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { Failed } {
+    let now = std.sys.Clock.wall().ns / 1_000_000_000
+    let commits = history(root)?
+    let census = count_files(root, tracked_files(root)?)
+    Sample {
+        patient: sanitize(std.path.file_name(root) ?? "unknown"),
+        now,
+        commits,
+        census,
+        dependency_bytes: weigh_dependencies(root),
+    }
+}
+
+/// A folder can have any name, and a terminal obeys some of them.
+pub fn sanitize(name: str) -> str {
+    let out = std.bytes.Bytes.new()
+    for i in 0..name.len() {
+        let byte = name.byte(i)
+        out.push_byte(if byte < 32 || byte == 127 { 63 } else { byte })
+    }
+    out.to_str() ?? "unknown"
+}

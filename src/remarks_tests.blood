@@ -1,0 +1,50 @@
+namespace bloodcount
+
+priv fn remedies() -> Vec<[str; 5]> {
+    [FLATLINE, WEAK_PULSE, SEVERE_ANEMIA, ANEMIA, BLOCKED_ARTERIES, CLOGGED_ARTERIES, NOCTURNAL, NIGHT_SHIFT, SUGAR_SHOCK, SUGAR_RUSH, COMPATIBLE, FOREIGN_TISSUE, RH_CONFLICT, BLOODLESS]
+}
+
+test "a patient hears the same line at every visit" {
+    assert pick(FLATLINE, "left-pad") == pick(FLATLINE, "left-pad")
+    assert pick(FLATLINE, "") == pick(FLATLINE, "")
+    assert pick(FLATLINE, "سلام").len() > 0
+}
+
+test "every line is somebody's" {
+    let lists = remedies()
+    for list in [REFUSES, SIPS, SAVORS, BOTH_WAYS, ONE_WAY, NEITHER_WAY] {
+        lists.push(list.clone())
+    }
+    for list in lists {
+        let heard: Set<str> = Set.new()
+        for i in 0..200 {
+            heard.insert(pick(list, "patient-$i"))
+        }
+        assert heard.len() == 5
+    }
+}
+
+test "every prescription fits on its line" {
+    for list in remedies() {
+        for text in list {
+            assert std.text.str_width("   ╰╴rx  $text") <= WIDTH
+        }
+    }
+}
+
+test "every opinion fits beside the longest count" {
+    for text in REFUSES {
+        assert std.text.str_width("4 critical  1 abnormal  0 normal $text") <= WIDTH
+    }
+    for text in SIPS {
+        assert std.text.str_width("5 abnormal  0 normal $text") <= WIDTH
+    }
+    for text in SAVORS {
+        assert std.text.str_width("5 normal $text") <= WIDTH
+    }
+    for list in [BOTH_WAYS, ONE_WAY, NEITHER_WAY] {
+        for text in list {
+            assert std.text.str_width("1 compatible  1 rejected $text") <= WIDTH
+        }
+    }
+}
