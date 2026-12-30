@@ -1,0 +1,131 @@
+namespace bloodcount
+
+priv const NOW: i64 = 1_800_000_000
+
+priv fn sample(commits: Vec<Commit>, sources: u64, tests: u64, dependency_bytes: u64) -> Sample {
+    let languages: Map<str, u64> = Map.new()
+    languages.insert("PHP", 100)
+    Sample {
+        patient: "shop",
+        now: NOW,
+        commits: commits.clone(),
+        census: Census { sources, tests, lines: 1000, markers: 0, languages },
+        dependency_bytes,
+    }
+}
+
+/// One commit a day for 12 weeks, at 10 in the morning.
+priv fn steady() -> Vec<Commit> {
+    let commits: Vec<Commit> = []
+    for day in 0..84 {
+        commits.push(Commit { at: NOW - day.to_i64() * 86_400, hour: 10 })
+    }
+    commits
+}
+
+test "a healthy patient has five normal readings and nothing to hear" {
+    let report = diagnose(sample(steady(), 10, 5, 0))
+    assert report.readings.len() == 5
+    for each in report.readings {
+        assert each.mark == ""
+    }
+    assert report.findings.len() == 0
+    assert report.blood_type == "PHP+"
+}
+
+test "no tests is critical anemia, and a negative blood type" {
+    let report = diagnose(sample(steady(), 10, 0, 0))
+    assert report.blood_type == "PHP-"
+    assert report.readings[1].mark == "LL"
+    assert report.findings.len() == 1
+    assert report.findings[0].critical
+    assert report.findings[0].title == "0 of 10 source files are tests"
+}
+
+test "one test, or one file, is singular" {
+    assert diagnose(sample(steady(), 1, 0, 0)).findings[0].title == "0 of 1 source file is a test"
+    assert diagnose(sample(steady(), 6, 1, 0)).findings[0].title == "1 of 6 source files is a test"
+    assert diagnose(sample(steady(), 20, 2, 0)).findings[0].title == "2 of 20 source files are tests"
+}
+
+test "every problem gets its own finding" {
+    let night: Vec<Commit> = [
+        Commit { at: NOW - 200 * 86_400, hour: 2 },
+        Commit { at: NOW - 400 * 86_400, hour: 10 },
+    ]
+    let report = diagnose(sample(night, 10, 1, 600 * 1_048_576))
+    assert report.age == "1 year, 1 month"
+    assert report.findings.len() == 4
+    assert report.findings[0].code == "flatline"
+    assert report.findings[1].code == "anemia" && !report.findings[1].critical
+    assert report.findings[2].code == "clogged_arteries" && !report.findings[2].critical
+    assert report.findings[3].code == "night_shift"
+}
+
+test "limits belong to the worse side" {
+    assert above(499, 500, 1000) == Flag.Normal
+    assert above(500, 500, 1000) == Flag.Abnormal
+    assert above(1000, 500, 1000) == Flag.Critical
+    assert below(20, 20, 5) == Flag.Normal
+    assert below(19, 20, 5) == Flag.Abnormal
+    assert below(4, 20, 5) == Flag.Critical
+}
+
+test "marks read like a lab's" {
+    assert mark(Flag.Normal, Healthy.Below) == ""
+    assert mark(Flag.Abnormal, Healthy.Below) == "H"
+    assert mark(Flag.Critical, Healthy.Above) == "LL"
+}
+
+test "weeks run oldest first, and the future is this week" {
+    let commits: Vec<Commit> = [
+        Commit { at: NOW + 60, hour: 9 },
+        Commit { at: NOW, hour: 9 },
+        Commit { at: NOW - 604_800, hour: 9 },
+        Commit { at: NOW - 604_800 * 3, hour: 9 },
+    ]
+    let weeks = weekly(commits, NOW, 3)
+    assert weeks[0] == 0 && weeks[1] == 1 && weeks[2] == 2
+}
+
+test "a night ends at five" {
+    assert night_commits([Commit { at: 0, hour: 0 }, Commit { at: 0, hour: 4 }, Commit { at: 0, hour: 5 }]) == 2
+}
+
+test "a night shift is forgiven after a year" {
+    let commits = steady()
+    for day in 365..465 {
+        commits.push(Commit { at: NOW - day.to_i64() * 86_400, hour: 2 })
+    }
+    let old = diagnose(sample(commits, 10, 5, 0))
+    assert old.readings[3].value == "0%"
+    assert old.findings.len() == 0
+
+    for day in 84..100 {
+        commits.push(Commit { at: NOW - day.to_i64() * 86_400, hour: 2 })
+    }
+    let new = diagnose(sample(commits, 10, 5, 0))
+    assert new.readings[3].value == "16%"
+    assert new.findings[0].title == "16 of 100 commits this past year made between midnight and 5 am"
+}
+
+test "a year without commits has no night shifts" {
+    let commits: Vec<Commit> = [Commit { at: NOW - 400 * 86_400, hour: 2 }]
+    assert diagnose(sample(commits, 10, 5, 0)).readings[3].value == "0%"
+}
+
+test "the past year is the 52 weeks of the chart" {
+    let commits: Vec<Commit> = [
+        Commit { at: NOW + 60, hour: 9 },
+        Commit { at: NOW - 52 * 604_800 + 1, hour: 9 },
+        Commit { at: NOW - 52 * 604_800, hour: 9 },
+    ]
+    assert since(commits, NOW, 52).len() == 2
+    assert weekly(commits, NOW, 52)[0] == 1
+}
+
+test "ages read like ages" {
+    assert age(NOW, NOW) == "0 days"
+    assert age(NOW - 86_400, NOW) == "1 day"
+    assert age(NOW + 5, NOW) == "0 days"
+}

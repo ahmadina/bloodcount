@@ -1,0 +1,17 @@
+name: New reading
+description: Suggest something else to measure
+labels: [enhancement]
+body:
+  - type: input
+    id: name
+    attributes:
+      label: Name of the reading
+      placeholder: Platelets
+    validations:
+      required: true
+  - type: textarea
+    id: measures
+    attributes:
+      label: What does it measure, and which values are abnormal and critical?
+    validations:
+      required: true

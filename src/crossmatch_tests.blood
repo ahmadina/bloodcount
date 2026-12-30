@@ -1,0 +1,70 @@
+namespace bloodcount
+
+priv fn blood(language: str, tested: bool) -> BloodType {
+    BloodType { language: language.clone(), tested }
+}
+
+priv fn donor(patient: str, language: str, tests: u64) -> Sample {
+    let languages: Map<str, u64> = Map.new()
+    if language.len() > 0 {
+        languages.insert(language.clone(), 100)
+    }
+    Sample {
+        patient: patient.clone(),
+        now: 1_800_000_000,
+        commits: [Commit { at: 1_800_000_000, hour: 10 }],
+        census: Census { sources: 10, tests, lines: 1000, markers: 0, languages },
+        dependency_bytes: 0,
+    }
+}
+
+test "tests can be given to those who have them, and not to those who do not" {
+    assert verdict_code(blood("Go", false), blood("Go", false)) == "same_type"
+    assert verdict_code(blood("Go", false), blood("Go", true)) == "same_type"
+    assert verdict_code(blood("Go", true), blood("Go", true)) == "same_type"
+    assert verdict_code(blood("Go", true), blood("Go", false)) == "rh_conflict"
+}
+
+test "only relatives share across languages" {
+    assert verdict_code(blood("JavaScript", false), blood("TypeScript", true)) == "related_type"
+    assert verdict_code(blood("Kotlin", true), blood("Java", true)) == "related_type"
+    assert verdict_code(blood("C++", false), blood("C", false)) == "related_type"
+    assert verdict_code(blood("Java", true), blood("JavaScript", true)) == "foreign_tissue"
+    assert verdict_code(blood("JavaScript", false), blood("Rust", true)) == "foreign_tissue"
+}
+
+test "C gives to everyone, and takes from its own" {
+    assert verdict_code(blood("C", false), blood("Rust", false)) == "universal_donor"
+    assert verdict_code(blood("C", true), blood("Rust", false)) == "rh_conflict"
+    assert verdict_code(blood("Rust", false), blood("C", true)) == "foreign_tissue"
+}
+
+test "a repository without code has nothing to give or to take" {
+    assert verdict_code(blood("unknown", false), blood("C", true)) == "no_blood"
+    assert verdict_code(blood("C", false), blood("unknown", false)) == "no_blood"
+}
+
+test "a crossmatch goes both ways" {
+    let both = crossmatch(donor("a", "PHP", 5), donor("b", "PHP", 0))
+    assert both.left.patient == "a" && both.right.patient == "b"
+    assert both.transfusions.len() == 2
+    assert both.transfusions[0].donor == "a" && !both.transfusions[0].compatible
+    assert both.transfusions[1].donor == "b" && both.transfusions[1].compatible
+    assert both.transfusions[1].reason == "PHP- into PHP+: the same language"
+}
+
+test "a crossmatch stays on the page, whatever the patients are called" {
+    let long = std.text.repeat("سلام-long-", 12)
+    for pair in [crossmatch(donor(long, "TypeScript", 0), donor(long, "JavaScript", 1)), crossmatch(donor("a", "", 0), donor("b", "Go", 1))] {
+        for line in render_crossmatch(pair) {
+            assert line.width() <= WIDTH
+        }
+    }
+}
+
+test "the two sides of a crossmatch mirror each other" {
+    let text = ansi(render_crossmatch(crossmatch(donor("a", "PHP", 1), donor("b", "PHP", 1))), .Plain)
+    assert text.contains("10%           L   ──────┼────━━━     iron     ━━━────┼──────  L            10%")
+    assert text.contains("compatible  a → b\n   ╭╴crossmatch ╶──")
+    assert text.contains("2 compatible  ")
+}

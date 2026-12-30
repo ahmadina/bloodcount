@@ -1,0 +1,9 @@
+/// bloodcount: a blood test for your codebase. It reads and never writes.
+Package {
+    name: "bloodcount"
+    version: "0.1.0"
+    caps: [.Clock, .Env, .Fs, .Process, .Stdio]
+    entry: "bloodcount.main"
+    src: "src"
+    toolchain: "0.0.26"
+}

@@ -1,0 +1,172 @@
+/// Counts what is in the files.
+namespace bloodcount
+
+/// Files above this size are data or generated, not something a person wrote.
+priv const MAX_SOURCE_BYTES: u64 = 1_048_576
+
+/// Folders where package managers put other people's code.
+priv const DEPENDENCY_FOLDERS: [str; 6] = ["node_modules", "vendor", "target", ".venv", "venv", "Pods"]
+
+priv const MARKERS: [str; 4] = ["TODO", "FIXME", "HACK", "XXX"]
+
+pub struct Census {
+    pub sources: u64
+    pub tests: u64
+    pub lines: u64
+    pub markers: u64
+    /// Bytes of source for each language.
+    pub languages: Map<str, u64>
+}
+
+/// Reads the source files among `paths`. One that cannot be read is left out.
+pub fn count_files(root: str, paths: Vec<str>) -> Census needs { std.sys.Fs } {
+    let census = Census { sources: 0, tests: 0, lines: 0, markers: 0, languages: Map.new() }
+    for path in paths {
+        if is_dependency(path) {
+            continue
+        }
+        let .Some(language) = language_of(path) else { continue }
+        let full = "$root/$path"
+        let size = file_size(full)
+        if size == 0 || size > MAX_SOURCE_BYTES {
+            continue
+        }
+        let text = std.sys.Fs.read_text(full) ?? continue
+        census.sources += 1
+        if is_test(path) {
+            census.tests += 1
+        }
+        for line in text.lines() {
+            census.lines += 1
+            if has_marker(line) {
+                census.markers += 1
+            }
+        }
+        let before = census.languages.lookup(language) ?? 0
+        census.languages.insert(language, before + size)
+    }
+    census
+}
+
+/// The language with the most bytes.
+pub fn Census.main_language(census: Census) -> str {
+    let best = "unknown"
+    let most: u64 = 0
+    for language in census.languages.keys() {
+        let bytes = census.languages.lookup(language) ?? 0
+        if bytes > most {
+            most = bytes
+            best = language.clone()
+        }
+    }
+    best
+}
+
+pub fn has_marker(line: str) -> bool {
+    for marker in MARKERS {
+        if line.contains(marker) {
+            return true
+        }
+    }
+    false
+}
+
+/// Whether `path` lies in a folder of someone else's code.
+pub fn is_dependency(path: str) -> bool {
+    let framed = "/$path"
+    for folder in DEPENDENCY_FOLDERS {
+        if framed.contains("/$folder/") {
+            return true
+        }
+    }
+    false
+}
+
+/// Whether `path` is named the way test files are in most languages.
+pub fn is_test(path: str) -> bool {
+    let framed = "/${std.text.ascii_lower_str(path)}"
+    for sign in ["/test/", "/tests/", "/spec/", "/__tests__/", "/test_", "/test.", "/tests.", ".test.", ".spec.", "_test.", "_tests.", "_spec.", "test.php", "test.java", "tests.cs"] {
+        if framed.contains(sign) {
+            return true
+        }
+    }
+    false
+}
+
+/// The language `path` is written in, or nothing when it is not source code.
+pub fn language_of(path: str) -> Option<str> {
+    let extension = std.path.extension(path) ?? return .None
+    match std.text.ascii_lower_str(extension) {
+        "blood" => .Some("Blood"),
+        "c" | "h" => .Some("C"),
+        "cc" | "cpp" | "cxx" | "hpp" => .Some("C++"),
+        "cs" => .Some("C#"),
+        "dart" => .Some("Dart"),
+        "ex" | "exs" => .Some("Elixir"),
+        "go" => .Some("Go"),
+        "java" => .Some("Java"),
+        "js" | "jsx" | "mjs" | "cjs" => .Some("JavaScript"),
+        "kt" | "kts" => .Some("Kotlin"),
+        "lua" => .Some("Lua"),
+        "php" => .Some("PHP"),
+        "py" => .Some("Python"),
+        "rb" => .Some("Ruby"),
+        "rs" => .Some("Rust"),
+        "scala" => .Some("Scala"),
+        "sh" | "bash" | "zsh" => .Some("Shell"),
+        "svelte" => .Some("Svelte"),
+        "swift" => .Some("Swift"),
+        "ts" | "tsx" | "mts" => .Some("TypeScript"),
+        "vue" => .Some("Vue"),
+        "zig" => .Some("Zig"),
+        _ => .None,
+    }
+}
+
+/// Bytes in the dependency folders of `root` and of the folders right below it.
+pub fn weigh_dependencies(root: str) -> u64 needs { std.sys.Fs } {
+    let total: u64 = 0
+    let entries = std.sys.Fs.list(root) ?? return 0
+    for entry in entries {
+        if !(entry.kind is .Dir) || entry.name == ".git" {
+            continue
+        }
+        let folder = "$root/${entry.name}"
+        if is_dependency("${entry.name}/") {
+            total += weigh(folder)
+            continue
+        }
+        for name in DEPENDENCY_FOLDERS {
+            total += weigh("$folder/$name")
+        }
+    }
+    total
+}
+
+/// Bytes in the files below `folder`. Links are not followed, and a missing folder weighs nothing.
+pub fn weigh(folder: str) -> u64 needs { std.sys.Fs } {
+    let total: u64 = 0
+    let pending: Vec<str> = [folder.clone()]
+    while pending.len() > 0 {
+        let next = pending.pop() ?? break
+        let entries = std.sys.Fs.list(next) ?? continue
+        for entry in entries {
+            let path = "$next/${entry.name}"
+            if entry.kind is .Dir {
+                pending.push(path)
+            } else if entry.kind is .File {
+                total += file_size(path)
+            }
+        }
+    }
+    total
+}
+
+priv fn file_size(path: str) -> u64 needs { std.sys.Fs } {
+    let stat = std.sys.Fs.stat(path) catch {
+        std.sys.IoError { .. } => {
+            return 0
+        }
+    }
+    if stat.kind is .File { stat.len } else { 0 }
+}

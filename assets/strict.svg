@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 750 368" width="750" height="368" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="15">
+<rect width="750" height="368" rx="10" fill="#141110"/>
+<text x="24" y="39" textLength="45" lengthAdjust="spacingAndGlyphs" fill="#ffffff" font-weight="700" xml:space="preserve">nginx</text>
+<text x="69" y="39" textLength="36" lengthAdjust="spacingAndGlyphs" fill="#ff2844" xml:space="preserve">  C-</text>
+<text x="429" y="39" textLength="297" lengthAdjust="spacingAndGlyphs" fill="#99948c" xml:space="preserve">24 years, 5 months · 8870 commits</text>
+<text x="24" y="59" textLength="468" lengthAdjust="spacingAndGlyphs" fill="#ff2844" xml:space="preserve">▁▂▃▂▄▂▃▇▅▇▄▆▃▄▅▅▅▆▃▇▃▄▅▅▆▃▃▃▇▆▂▇▆▅▃▅▅▆██▄▆▆▅▇▆▅▄▂▃▇▂</text>
+<text x="609" y="59" textLength="117" lengthAdjust="spacingAndGlyphs" fill="#5b5751" xml:space="preserve">last 52 weeks</text>
+<text x="24" y="99" textLength="63" lengthAdjust="spacingAndGlyphs" fill="#edece7" xml:space="preserve">  pulse</text>
+<text x="159" y="99" textLength="216" lengthAdjust="spacingAndGlyphs" fill="#a9b894" xml:space="preserve">━━━━━━━━━━━━┿━━━━━━━━━━━</text>
+<text x="393" y="99" textLength="81" lengthAdjust="spacingAndGlyphs" fill="#edece7" xml:space="preserve">7.0 /week</text>
+<text x="546" y="99" textLength="45" lengthAdjust="spacingAndGlyphs" fill="#99948c" xml:space="preserve">≥ 1.0</text>
+<text x="24" y="119" textLength="54" lengthAdjust="spacingAndGlyphs" fill="#edece7" xml:space="preserve">  iron</text>
+<text x="159" y="119" textLength="216" lengthAdjust="spacingAndGlyphs" fill="#5b5751" xml:space="preserve">────────────┼───────────</text>
+<text x="393" y="119" textLength="18" lengthAdjust="spacingAndGlyphs" fill="#edece7" xml:space="preserve">0%</text>
+<text x="510" y="119" textLength="18" lengthAdjust="spacingAndGlyphs" fill="#ff2844" xml:space="preserve">LL</text>
+<text x="546" y="119" textLength="45" lengthAdjust="spacingAndGlyphs" fill="#99948c" xml:space="preserve">≥ 20%</text>
+<text x="24" y="139" textLength="117" lengthAdjust="spacingAndGlyphs" fill="#edece7" xml:space="preserve">  cholesterol</text>
+<text x="159" y="139" textLength="216" lengthAdjust="spacingAndGlyphs" fill="#5b5751" xml:space="preserve">────────────┼───────────</text>
+<text x="393" y="139" textLength="45" lengthAdjust="spacingAndGlyphs" fill="#edece7" xml:space="preserve">0 MiB</text>
+<text x="546" y="139" textLength="81" lengthAdjust="spacingAndGlyphs" fill="#99948c" xml:space="preserve">&lt; 500 MiB</text>
+<text x="24" y="159" textLength="90" lengthAdjust="spacingAndGlyphs" fill="#edece7" xml:space="preserve">  cortisol</text>
+<text x="159" y="159" textLength="27" lengthAdjust="spacingAndGlyphs" fill="#a9b894" xml:space="preserve">━━━</text>
+<text x="186" y="159" textLength="189" lengthAdjust="spacingAndGlyphs" fill="#5b5751" xml:space="preserve">─────────┼───────────</text>
+<text x="393" y="159" textLength="18" lengthAdjust="spacingAndGlyphs" fill="#edece7" xml:space="preserve">3%</text>
+<text x="546" y="159" textLength="45" lengthAdjust="spacingAndGlyphs" fill="#99948c" xml:space="preserve">&lt; 10%</text>
+<text x="24" y="179" textLength="81" lengthAdjust="spacingAndGlyphs" fill="#edece7" xml:space="preserve">  glucose</text>
+<text x="159" y="179" textLength="9" lengthAdjust="spacingAndGlyphs" fill="#a9b894" xml:space="preserve">━</text>
+<text x="168" y="179" textLength="207" lengthAdjust="spacingAndGlyphs" fill="#5b5751" xml:space="preserve">───────────┼───────────</text>
+<text x="393" y="179" textLength="81" lengthAdjust="spacingAndGlyphs" fill="#edece7" xml:space="preserve">0.2 /kloc</text>
+<text x="546" y="179" textLength="45" lengthAdjust="spacingAndGlyphs" fill="#99948c" xml:space="preserve">&lt; 2.0</text>
+<text x="24" y="219" textLength="72" lengthAdjust="spacingAndGlyphs" fill="#ff2844" xml:space="preserve">critical</text>
+<text x="96" y="219" textLength="297" lengthAdjust="spacingAndGlyphs" fill="#ffffff" font-weight="700" xml:space="preserve">  0 of 412 source files are tests</text>
+<text x="24" y="239" textLength="45" lengthAdjust="spacingAndGlyphs" fill="#5b5751" xml:space="preserve">   ╭╴</text>
+<text x="69" y="239" textLength="36" lengthAdjust="spacingAndGlyphs" fill="#99948c" xml:space="preserve">iron</text>
+<text x="105" y="239" textLength="18" lengthAdjust="spacingAndGlyphs" fill="#5b5751" xml:space="preserve"> ╶</text>
+<text x="123" y="239" textLength="540" lengthAdjust="spacingAndGlyphs" fill="#5b5751" xml:space="preserve">────────────────────────────────────────────────────────────</text>
+<text x="663" y="239" textLength="63" lengthAdjust="spacingAndGlyphs" fill="#ff2844" xml:space="preserve"> anemia</text>
+<text x="24" y="259" textLength="45" lengthAdjust="spacingAndGlyphs" fill="#5b5751" xml:space="preserve">   ╰╴</text>
+<text x="69" y="259" textLength="18" lengthAdjust="spacingAndGlyphs" fill="#93aec4" xml:space="preserve">rx</text>
+<text x="87" y="259" textLength="423" lengthAdjust="spacingAndGlyphs" fill="#edece7" xml:space="preserve">  test the function everyone is afraid to touch</text>
+<text x="24" y="299" textLength="702" lengthAdjust="spacingAndGlyphs" fill="#ff2844" xml:space="preserve">━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</text>
+<text x="24" y="319" textLength="108" lengthAdjust="spacingAndGlyphs" fill="#ff2844" xml:space="preserve">1 critical  </text>
+<text x="132" y="319" textLength="72" lengthAdjust="spacingAndGlyphs" fill="#a9b894" xml:space="preserve">4 normal</text>
+<text x="384" y="319" textLength="342" lengthAdjust="spacingAndGlyphs" fill="#99948c" xml:space="preserve">the Count would rather have the garlic</text>
+<text x="24" y="339" textLength="72" lengthAdjust="spacingAndGlyphs" fill="#99948c" xml:space="preserve">strict  </text>
+<text x="96" y="339" textLength="126" lengthAdjust="spacingAndGlyphs" fill="#ff2844" xml:space="preserve">failed on iron</text>
+<text x="672" y="339" textLength="54" lengthAdjust="spacingAndGlyphs" fill="#99948c" xml:space="preserve">exit 1</text>
+</svg>

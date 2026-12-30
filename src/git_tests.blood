@@ -1,0 +1,12 @@
+namespace bloodcount
+
+test "history keeps well-formed lines and skips the rest" {
+    let commits = parse_history("1700000000 09\nnonsense\n1700000100 25\n1700000200 23\n")
+    assert commits.len() == 2
+    assert commits[0] == Commit { at: 1700000000, hour: 9 }
+    assert commits[1].hour == 23
+}
+
+test "no output is no commits" {
+    assert parse_history("").len() == 0
+}

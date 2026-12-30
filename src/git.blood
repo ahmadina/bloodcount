@@ -1,0 +1,79 @@
+/// Asks `git` about a repository. Every command here only reads.
+namespace bloodcount
+
+/// One commit. `hour` is on the author's own clock.
+@derive(Copy, Eq)
+pub struct Commit { pub at: i64, pub hour: u64 }
+
+/// The top folder of the repository that holds `path`.
+pub fn repository(path: str) -> str needs { std.sys.Process } fails { Failed } {
+    let out = git(["rev-parse", "--show-toplevel"], path) catch {
+        Failed { .. } => {
+            fail Failed { why: "$path is not in a Git repository, or `git` is not installed" }
+        }
+    }
+    out.trim()
+}
+
+/// Whether the clone was made with only part of its history, as CI services like to do.
+pub fn is_shallow(root: str) -> bool needs { std.sys.Process } fails { Failed } {
+    git(["rev-parse", "--is-shallow-repository"], root)?.trim() == "true"
+}
+
+/// Every commit reachable from `HEAD`, newest first.
+pub fn history(root: str) -> Vec<Commit> needs { std.sys.Process } fails { Failed } {
+    let out = git(["log", "--format=%at %ad", "--date=format:%H"], root) catch {
+        Failed { .. } => {
+            fail Failed { why: "no commits yet: the patient has not been born" }
+        }
+    }
+    let commits = parse_history(out)
+    if commits.len() == 0 {
+        fail Failed { why: "no commits yet: the patient has not been born" }
+    }
+    commits
+}
+
+/// Reads `<unix seconds> <hour>` lines and skips any other.
+pub fn parse_history(text: str) -> Vec<Commit> {
+    let commits: Vec<Commit> = []
+    for line in text.lines() {
+        let parts = line.split(" ")
+        if parts.len() != 2 {
+            continue
+        }
+        let at = std.num.parse_i64(parts[0]) ?? continue
+        let hour = std.num.parse_u64(parts[1]) ?? continue
+        if hour < 24 {
+            commits.push(Commit { at, hour })
+        }
+    }
+    commits
+}
+
+/// The files Git tracks, relative to `root`.
+pub fn tracked_files(root: str) -> Vec<str> needs { std.sys.Process } fails { Failed } {
+    let out = git(["ls-files", "-z"], root)?
+    out.split("\0").filter { path => path.len() > 0 }
+}
+
+priv fn git(args: Vec<str>, folder: str) -> str needs { std.sys.Process } fails { Failed } {
+    let cmd = std.sys.command("git")
+    // A repository's own config can name a program to run here. A stranger's should not get to.
+    for each in ["-c", "core.fsmonitor=false", "-c", "log.showSignature=false"] {
+        std.sys.arg(mut cmd, each)
+    }
+    for each in args {
+        std.sys.arg(mut cmd, each)
+    }
+    std.sys.in_dir(mut cmd, folder)
+    let out = std.sys.Process.run_status(cmd) catch {
+        std.sys.IoError { .. } => {
+            fail Failed { why: "cannot run `git` in $folder" }
+        }
+    }
+    if !(out.status is .Code { code: 0 }) {
+        fail Failed { why: "git: ${out.stderr.trim()}" }
+    }
+    out.stdout
+}
