@@ -4,6 +4,8 @@
 
 # bloodcount
 
+[![BloodPkg](https://bloodpkg.org/badge/ahmadina/bloodcount.svg)](https://bloodpkg.org/pkg/ahmadina/bloodcount/)
+
 **A blood test for your codebase. The Count will see you now.**
 
 [Get started](#get-started) · [The panel](#the-panel) · [Transfusions](#transfusions) · [Badge](#badge) · [CI](#strict) · [Options](#options) · [Contributing](CONTRIBUTING.md)
