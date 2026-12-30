@@ -22,7 +22,7 @@ jobs:
       # tools/install/install.sh at tag v0.0.26. It checks the archive it downloads by itself.
       INSTALLER_SHA256: 274a4dcb8b763c0f565110f77aa764f26b1d46dd071cbed569ecf195ede8adb3
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
